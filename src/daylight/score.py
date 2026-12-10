@@ -176,10 +176,13 @@ def _by_day(hours: list[ScoredHour]) -> dict[date, list[ScoredHour]]:
 
 
 def day_difference(primary: list[ScoredHour], other: list[ScoredHour]) -> float | None:
-    """Mean absolute difference in score over the daylight hours of one day."""
+    """Mean absolute difference in score over the daylight hours of one day, or None if
+    the other model does not cover every daylight hour of that day."""
     other_by_end = {h.end: h for h in other}
-    diffs = [abs(h.score - other_by_end[h.end].score) for h in primary if h.daylight and h.end in other_by_end]
-    return sum(diffs) / len(diffs) if diffs else None
+    daylight = [h for h in primary if h.daylight]
+    if not daylight or any(h.end not in other_by_end for h in daylight):
+        return None
+    return sum(abs(h.score - other_by_end[h.end].score) for h in daylight) / len(daylight)
 
 
 def rate_confidence(difference: float | None, days_ahead: int, rules: Confidence) -> str:
@@ -203,11 +206,14 @@ def forecast_days(
     scoring: Scoring,
     confidence: Confidence,
     now: datetime | None = None,
+    issued: date | None = None,
 ) -> list[Day]:
     """Score the primary model, find each day's window, and rate each day's confidence
     by comparing the primary model with the others.
 
-    With `now`, hours that have already ended are not offered as windows.
+    With `now`, hours that have already ended are not offered as windows. `issued` is
+    the day the forecast was made, which sets how many days ahead each day is; it
+    defaults to the first forecast day.
     """
     scored = {m: score_hours(hours, city, scoring) for m, hours in per_model.items()}
     first = per_model[primary][0].time.date()
@@ -227,7 +233,7 @@ def forecast_days(
                 date=day,
                 hours=tuple(hours),
                 window=best_window(upcoming),
-                confidence=rate_confidence(difference, (day - first).days, confidence),
+                confidence=rate_confidence(difference, (day - (issued or first)).days, confidence),
                 difference=difference,
             )
         )

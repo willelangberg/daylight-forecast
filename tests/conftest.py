@@ -18,7 +18,7 @@ SAMPLES = Path(__file__).resolve().parents[1] / "data" / "samples"
 MODELS_SAMPLE = SAMPLES / "stockholm_2026-12-10_models.json"
 STOCKHOLM = City("Stockholm", 59.33, 18.07, "Europe/Stockholm")
 MODELS = ("metno_seamless", "ecmwf_ifs025", "icon_seamless")
-CONFIG = Config(STOCKHOLM, 7, MODELS, Scoring(), Confidence())
+CONFIG = Config((STOCKHOLM,), 7, MODELS, Scoring(), Confidence())
 TZ = ZoneInfo("Europe/Stockholm")
 
 

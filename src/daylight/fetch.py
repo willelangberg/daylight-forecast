@@ -15,7 +15,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable
 from zoneinfo import ZoneInfo
@@ -64,14 +64,19 @@ class Hour:
     visibility: float | None = None
 
 
-def build_url(city: City, days: int, models: tuple[str, ...] = ()) -> str:
+def build_url(city: City, days: int, models: tuple[str, ...] = (), start: date | None = None) -> str:
+    """Without `start` the forecast begins today; with it, it covers `days` days from `start`."""
     query = {
         "latitude": city.latitude,
         "longitude": city.longitude,
         "hourly": ",".join(HOURLY_FIELDS + OPTIONAL_FIELDS),
         "timezone": city.timezone,
-        "forecast_days": days,
     }
+    if start:
+        query["start_date"] = start.isoformat()
+        query["end_date"] = (start + timedelta(days=days - 1)).isoformat()
+    else:
+        query["forecast_days"] = days
     if models:
         query["models"] = ",".join(models)
     return f"{API_URL}?{urllib.parse.urlencode(query)}"
@@ -87,12 +92,25 @@ def fetch_raw(
     city: City,
     days: int,
     models: tuple[str, ...] = (),
+    start: date | None = None,
     *,
     get: Callable[[str, float], bytes] = _http_get,
     pause: float = RETRY_PAUSE_SECONDS,
 ) -> dict:
     """Return the decoded JSON response, retrying network and server errors."""
-    url = build_url(city, days, models)
+    return get_json(build_url(city, days, models, start), "Open-Meteo", "the forecast", get=get, pause=pause)
+
+
+def get_json(
+    url: str,
+    service: str,
+    what: str,
+    *,
+    get: Callable[[str, float], bytes] = _http_get,
+    pause: float = RETRY_PAUSE_SECONDS,
+) -> dict:
+    """GET a JSON document: time out after TIMEOUT_SECONDS, retry network errors, time-outs
+    and HTTP 5xx or 429 up to RETRIES times, and raise FetchError if it still fails."""
     last_error = "unknown error"
     for attempt in range(1 + RETRIES):
         if attempt:
@@ -102,7 +120,7 @@ def fetch_raw(
         except urllib.error.HTTPError as e:
             reason = _error_reason(e)
             if 400 <= e.code < 500 and e.code != 429:
-                raise FetchError(f"Open-Meteo rejected the request (HTTP {e.code}): {reason}") from e
+                raise FetchError(f"{service} rejected the request (HTTP {e.code}): {reason}") from e
             last_error = f"HTTP {e.code}: {reason}"
             continue
         except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError) as e:
@@ -112,7 +130,7 @@ def fetch_raw(
             return json.loads(body)
         except json.JSONDecodeError as e:
             last_error = f"response was not valid JSON ({e})"
-    raise FetchError(f"Could not fetch the forecast after {1 + RETRIES} attempts: {last_error}")
+    raise FetchError(f"Could not fetch {what} after {1 + RETRIES} attempts: {last_error}")
 
 
 def _error_reason(e: urllib.error.HTTPError) -> str:
@@ -130,10 +148,12 @@ def _key(hourly: dict, field: str, model: str | None) -> str:
     return field
 
 
-def parse(raw: dict, days: int, model: str | None = None) -> list[Hour]:
+def parse(raw: dict, days: int, model: str | None = None, allow_gaps: bool = False) -> list[Hour]:
     """Turn a response into hourly rows, or raise FetchError if anything is missing.
 
-    `model` picks one model's fields from a multi-model response.
+    `model` picks one model's fields from a multi-model response. With `allow_gaps`,
+    hours with an empty value are left out instead (ICON, for example, ends about 7.5
+    days ahead), and only a model with no complete hour at all is an error.
     """
     hourly = raw.get("hourly")
     if not isinstance(hourly, dict) or "time" not in hourly:
@@ -153,7 +173,7 @@ def parse(raw: dict, days: int, model: str | None = None) -> list[Hour]:
         if len(values) != expected:
             raise FetchError(f"Field {key} has {len(values)} values, expected {expected}.")
         gaps = [times[i] for i, v in enumerate(values) if v is None]
-        if gaps:
+        if gaps and not allow_gaps:
             raise FetchError(
                 f"Field {key} has no value for {len(gaps)} hours (first: {gaps[0]})."
             )
@@ -163,27 +183,32 @@ def parse(raw: dict, days: int, model: str | None = None) -> list[Hour]:
         optional[field] = values if values and len(values) == expected else [None] * expected
 
     tz = ZoneInfo(raw.get("timezone", "UTC"))
-    return [
+    hours = [
         Hour(
             time=datetime.fromisoformat(t).replace(tzinfo=tz),
             **{f: float(hourly[keys[f]][i]) for f in HOURLY_FIELDS},
             **{f: None if optional[f][i] is None else float(optional[f][i]) for f in OPTIONAL_FIELDS},
         )
         for i, t in enumerate(times)
+        if all(hourly[keys[f]][i] is not None for f in HOURLY_FIELDS)
     ]
+    if not hours:
+        raise FetchError(f"No complete hour for model {model or 'best_match'}.")
+    return hours
 
 
 def parse_models(raw: dict, days: int, models: tuple[str, ...]) -> tuple[dict[str, list[Hour]], list[str]]:
     """Parse every model in a multi-model response.
 
     The first model is the primary one: if its data is incomplete, FetchError is raised.
-    Another model with incomplete data is left out, and a warning says so.
+    The other models may have gaps: they are compared only on the hours they cover. A
+    model with no usable data at all is left out, and a warning says so.
     """
     result: dict[str, list[Hour]] = {}
     warnings: list[str] = []
     for i, model in enumerate(models):
         try:
-            result[model] = parse(raw, days, model)
+            result[model] = parse(raw, days, model, allow_gaps=i > 0)
         except FetchError as e:
             if i == 0:
                 raise FetchError(f"Primary model {model}: {e}") from e
@@ -191,10 +216,12 @@ def parse_models(raw: dict, days: int, models: tuple[str, ...]) -> tuple[dict[st
     return result, warnings
 
 
-def fetch_models(city: City, days: int, models: tuple[str, ...]) -> tuple[dict, dict[str, list[Hour]], list[str]]:
+def fetch_models(
+    city: City, days: int, models: tuple[str, ...], start: date | None = None
+) -> tuple[dict, dict[str, list[Hour]], list[str]]:
     """Fetch all models in one request. Returns the raw response, the parsed hours per
     model, and warnings about models that were left out."""
-    raw = fetch_raw(city, days, models)
+    raw = fetch_raw(city, days, models, start)
     parsed, warnings = parse_models(raw, days, models)
     return raw, parsed, warnings
 
@@ -217,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
     hours = per_model[config.primary_model]
 
     if args.save_sample:
-        name = f"{config.city.name.lower()}_{hours[0].time.date().isoformat()}_models.json"
+        name = f"{config.city.slug}_{hours[0].time.date().isoformat()}_models.json"
         path = PROJECT_ROOT / "data" / "samples" / name
         path.write_text(json.dumps(raw, indent=1), encoding="utf-8")
         print(f"Saved {path}")

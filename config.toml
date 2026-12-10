@@ -1,10 +1,36 @@
 # Daylight forecast configuration.
 
-[city]
+# One [[cities]] block per city. The first city is the default for single-city commands.
+# smhi_station is the SMHI radiation station used to verify the forecast
+# (parameter 11, global irradiance). All four are CORE stations, whose data SMHI
+# inspects and corrects.
+[[cities]]
 name = "Stockholm"
 latitude = 59.33
 longitude = 18.07
 timezone = "Europe/Stockholm"
+smhi_station = 98735   # Stockholm Sol
+
+[[cities]]
+name = "Göteborg"
+latitude = 57.71
+longitude = 11.97
+timezone = "Europe/Stockholm"
+smhi_station = 71415   # Göteborg Sol
+
+[[cities]]
+name = "Malmö"
+latitude = 55.61
+longitude = 13.00
+timezone = "Europe/Stockholm"
+smhi_station = 53445   # Lund Sol, about 15 km away: Malmö has no radiation station
+
+[[cities]]
+name = "Umeå"
+latitude = 63.83
+longitude = 20.26
+timezone = "Europe/Stockholm"
+smhi_station = 140615  # Umeå Sol
 
 [forecast]
 days = 7
@@ -25,5 +51,12 @@ morning_weight = 1.25
 # different other model, over the day's daylight hours.
 high_max_difference = 10
 medium_max_difference = 20
-# Days further ahead than this never get high confidence (today is 0).
+# Days further ahead than this never get high confidence (the day of the run is 0).
 high_max_days_ahead = 3
+
+[verification]
+# Forecasts are stored for days this many days after the day they were made.
+leads = [1, 3, 7]
+# A window counts as a hit when all its hours are among this many brightest observed
+# daylight hours of the day.
+top_hours = 3

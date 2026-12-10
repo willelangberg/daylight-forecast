@@ -45,12 +45,12 @@ Build a command-line tool that produces a weekly daylight forecast for one city:
 
 ## Phase 3: accuracy, scheduling and delivery
 
-- [ ] Write `verify.py`: each day, store what was forecast for that day at one, three and seven days ahead, then fetch what was observed (measured radiation or sunshine from SMHI open data, after reading its documentation).
-- [ ] Produce a small accuracy report: how often the predicted best window was in fact among the brightest hours of the day, split by how far ahead the forecast was made.
-- [ ] Add support for several cities from the config file: Stockholm, Göteborg, Malmö, Umeå.
-- [ ] Add a GitHub Actions workflow that runs the forecast every Sunday evening and the verification every day, and commits the output files.
-- [ ] Add email delivery of the weekly message to a list of addresses in a local file that is excluded from git. Ask before choosing an email service, and keep credentials in environment variables.
-- [ ] Finish the README: what the tool does, how to run it, where the data comes from, known limits of cloud forecasts, and the data providers' attribution requirements.
+- [x] Write `verify.py`: each day, store what was forecast for that day at one, three and seven days ahead, then fetch what was observed (measured radiation or sunshine from SMHI open data, after reading its documentation).
+- [x] Produce a small accuracy report: how often the predicted best window was in fact among the brightest hours of the day, split by how far ahead the forecast was made.
+- [x] Add support for several cities from the config file: Stockholm, Göteborg, Malmö, Umeå.
+- [x] Add a GitHub Actions workflow that runs the forecast every Sunday evening and the verification every day, and commits the output files.
+- [x] Add email delivery of the weekly message to a list of addresses in a local file that is excluded from git. Ask before choosing an email service, and keep credentials in environment variables.
+- [x] Finish the README: what the tool does, how to run it, where the data comes from, known limits of cloud forecasts, and the data providers' attribution requirements.
 
 **Stop for review.** Show the first accuracy report once a week of data exists.
 

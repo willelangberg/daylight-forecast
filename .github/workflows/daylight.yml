@@ -1,0 +1,74 @@
+name: Daylight forecast
+
+# GitHub runs schedules in UTC and may start them some minutes late.
+on:
+  schedule:
+    - cron: "0 18 * * 0"   # Sunday 18:00 UTC (19:00 Swedish winter time, 20:00 summer time): weekly message
+    - cron: "0 6 * * *"    # every day 06:00 UTC: store forecasts and measurements, update the accuracy report
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "What to run"
+        type: choice
+        options: [verify, weekly, weekly-without-email]
+        default: verify
+
+permissions:
+  contents: write   # to commit the output files
+
+concurrency:
+  group: daylight   # never two runs pushing at once
+  cancel-in-progress: false
+
+jobs:
+  weekly:
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '0 18 * * 0') ||
+      (github.event_name == 'workflow_dispatch' && startsWith(inputs.job, 'weekly'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .   # editable: the code finds config.toml, data/ and output/ next to src/
+      - name: Write and send the weekly message
+        env:
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          DAYLIGHT_RECIPIENTS: ${{ secrets.DAYLIGHT_RECIPIENTS }}
+        run: |
+          if [ "${{ inputs.job }}" = "weekly-without-email" ]; then
+            python -m daylight.main --lang en sv
+          else
+            python -m daylight.main --lang en sv --email
+          fi
+      - name: Commit the messages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add output/
+          git diff --cached --quiet || git commit -m "Weekly daylight forecast $(date -u +%F)"
+          git pull --rebase && git push
+
+  verify:
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '0 6 * * *') ||
+      (github.event_name == 'workflow_dispatch' && inputs.job == 'verify')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .   # editable: the code finds config.toml, data/ and output/ next to src/
+      - name: Store forecasts and measurements, update the report
+        run: python -m daylight.verify daily
+      - name: Commit the data and report
+        if: always()   # keep what was stored even if one city failed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/verification/ output/accuracy.md
+          git diff --cached --quiet || git commit -m "Daylight verification $(date -u +%F)"
+          git pull --rebase && git push

@@ -1,0 +1,5 @@
+# Copy this file to recipients.txt (git ignores it) and list one recipient per line:
+#     address, city, language
+# City is a name from config.toml (default: the first city). Language is en or sv (default: en).
+anna@example.com, Stockholm, sv
+ben@example.com, Göteborg, en
