@@ -34,16 +34,19 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e .   # editable: the code finds config.toml, data/ and output/ next to src/
-      - name: Write and send the weekly message
+      - name: Write the weekly message (and email it, if the Gmail secrets are set)
         env:
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           DAYLIGHT_RECIPIENTS: ${{ secrets.DAYLIGHT_RECIPIENTS }}
+        # Email is off until the three secrets are added; the messages are saved in output/ either way.
         run: |
-          if [ "${{ inputs.job }}" = "weekly-without-email" ]; then
-            python -m daylight.main --lang en sv
-          else
+          if [ "${{ inputs.job }}" != "weekly-without-email" ] && [ -n "$GMAIL_ADDRESS" ] \
+             && [ -n "$GMAIL_APP_PASSWORD" ] && [ -n "$DAYLIGHT_RECIPIENTS" ]; then
             python -m daylight.main --lang en sv --email
+          else
+            echo "Email skipped: the Gmail secrets are not set (or email was turned off for this run)."
+            python -m daylight.main --lang en sv
           fi
       - name: Commit the messages
         run: |

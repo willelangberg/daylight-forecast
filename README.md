@@ -47,11 +47,11 @@ Instead of the file, the recipients can be given in the `DAYLIGHT_RECIPIENTS` en
 
 | Job | When (UTC) | What it does | What it commits |
 |---|---|---|---|
-| weekly | Sunday 18:00 (19:00 Swedish winter time, 20:00 summer time) | Writes all cities in English and Swedish, and emails the recipients | `output/*.md` |
+| weekly | Sunday 18:00 (19:00 Swedish winter time, 20:00 summer time) | Writes all cities in English and Swedish, and emails the recipients if the Gmail secrets are set | `output/*.md` |
 | verify | Daily 06:00 | Stores today's forecasts for 1, 3 and 7 days ahead and the SMHI measurements for past days, then rewrites the report | `data/verification/`, `output/accuracy.md` |
 | pages | After verify | Builds the web page and publishes it to GitHub Pages | nothing: the page is not committed |
 
-To use it, push the project to a GitHub repository. Then add three secrets under Settings → Secrets and variables → Actions: `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD` and `DAYLIGHT_RECIPIENTS`. The last one holds the recipient lines. Both jobs can also be started by hand from the Actions tab. The weekly job has a "weekly-without-email" option for a test run.
+To use it, push the project to a GitHub repository. Email is optional and stays off until you add three secrets under Settings → Secrets and variables → Actions: `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD` and `DAYLIGHT_RECIPIENTS`. The last one holds the recipient lines. Without them the weekly job only saves the messages. Both jobs can also be started by hand from the Actions tab. The weekly job has a "weekly-without-email" option for a test run.
 
 GitHub may start scheduled runs some minutes late. It stops schedules in a repository with no activity for 60 days, but the daily commits count as activity.
 
