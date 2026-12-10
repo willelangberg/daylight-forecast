@@ -24,7 +24,7 @@ def test_page_has_every_city_and_no_medical_claims(weeks, lang):
     assert html.startswith("<!DOCTYPE html>")
     assert f'<html lang="{lang}">' in html
     for slug in ["stockholm", "goteborg", "malmo", "umea"]:
-        assert f'id="{slug}"' in html and f'data-city="{slug}"' in html
+        assert f'id="city-{slug}"' in html and f'data-city="{slug}"' in html
     assert "Open-Meteo.com" in html and "SMHI" in html
     text = re.sub(r"<[^>]+>", " ", html.split("<script>")[0])
     assert not MEDICAL.search(text)
@@ -32,7 +32,7 @@ def test_page_has_every_city_and_no_medical_claims(weeks, lang):
 
 def test_heatmap_has_one_cell_per_day_and_column_and_marks_windows(weeks):
     html = build_page(weeks, "en", GENERATED)
-    stockholm = html.split('id="stockholm"')[1].split("</section>")[0]
+    stockholm = html.split('id="city-stockholm"')[1].split("</section>")[0]
     cells = re.findall(r'<div class="c[ "]', stockholm)
     columns = len(re.findall(r'<div class="hl">', stockholm))
     assert len(cells) == 7 * columns
@@ -68,7 +68,7 @@ def test_accuracy_table_appears_once_data_exists(tmp_path):
     observe(CITY, date(2026, 12, 10), tmp_path, raw=SMHI)
     weeks = collect(load_config(), sample=MODELS_SAMPLE, data_dir=tmp_path)
     html = build_page(weeks, "en", GENERATED)
-    stockholm = html.split('id="stockholm"')[1].split("</section>")[0]
+    stockholm = html.split('id="city-stockholm"')[1].split("</section>")[0]
     assert "<td>1 day</td><td>1</td><td>1</td><td>100%</td>" in stockholm
     assert "Nothing to check yet" in html  # the other cities have no data
 

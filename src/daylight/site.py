@@ -164,8 +164,10 @@ SCRIPT = """
 (function () {
   var buttons = document.querySelectorAll('.filters [data-city]');
   var sections = document.querySelectorAll('section.city');
+  // Share links use #umea; the section ids are city-umea, so the browser never jumps
+  // to an anchor that the script is about to hide or move.
   function show(slug) {
-    sections.forEach(function (s) { s.hidden = s.id !== slug; });
+    sections.forEach(function (s) { s.hidden = s.id !== 'city-' + slug; });
     buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.city === slug)); });
   }
   buttons.forEach(function (b) {
@@ -173,8 +175,8 @@ SCRIPT = """
       e.preventDefault(); show(b.dataset.city); history.replaceState(null, '', '#' + b.dataset.city);
     });
   });
-  var start = location.hash.slice(1);
-  show(document.getElementById(start) ? start : buttons[0].dataset.city);
+  var start = location.hash.slice(1).replace(/^city-/, '');
+  show(document.getElementById('city-' + start) ? start : buttons[0].dataset.city);
 
   var tip = document.getElementById('tip');
   document.querySelectorAll('.c[data-tip]').forEach(function (c) {
@@ -307,7 +309,7 @@ def _city_section(week: CityWeek, lang: str, top_hours: int) -> str:
     rises = [s.sunrise for s in suns if s.sunrise]
     sets = [s.sunset for s in suns if s.sunset]
     best = best_of_week(days)
-    parts = [f'<section class="city" id="{city.slug}" aria-labelledby="h-{city.slug}">',
+    parts = [f'<section class="city" id="city-{city.slug}" aria-labelledby="h-{city.slug}">',
              f'<h2 id="h-{city.slug}">{escape(city.name)}</h2>']
     if best:
         w = best.window
@@ -328,7 +330,7 @@ def _city_section(week: CityWeek, lang: str, top_hours: int) -> str:
 def build_page(weeks: list[CityWeek], lang: str, generated: datetime, top_hours: int = 3) -> str:
     p = PAGE[lang]
     other_href = "sv/" if lang == "en" else "../"
-    buttons = "".join(f'<a href="#{w.city.slug}" data-city="{w.city.slug}">{escape(w.city.name)}</a>'
+    buttons = "".join(f'<a href="#city-{w.city.slug}" data-city="{w.city.slug}">{escape(w.city.name)}</a>'
                       for w in weeks)
     sections = "\n".join(_city_section(w, lang, top_hours) for w in weeks)
     sources = p["sources"].format(
