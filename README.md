@@ -20,6 +20,7 @@ python -m daylight.main --start today           # seven days from today instead 
 python -m daylight.main --sample data/samples/stockholm_2026-12-10_models.json   # offline
 
 python -m daylight.verify daily                 # store forecasts and measurements, update the report
+python -m daylight.site                         # build the web page into site/ (English and Swedish)
 python -m daylight.day --date 2026-12-11        # one day's hours with the sun's height (first city)
 
 pytest                                          # all tests run offline from saved samples
@@ -48,10 +49,20 @@ Instead of the file, the recipients can be given in the `DAYLIGHT_RECIPIENTS` en
 |---|---|---|---|
 | weekly | Sunday 18:00 (19:00 Swedish winter time, 20:00 summer time) | Writes all cities in English and Swedish, and emails the recipients | `output/*.md` |
 | verify | Daily 06:00 | Stores today's forecasts for 1, 3 and 7 days ahead and the SMHI measurements for past days, then rewrites the report | `data/verification/`, `output/accuracy.md` |
+| pages | After verify | Builds the web page and publishes it to GitHub Pages | nothing: the page is not committed |
 
 To use it, push the project to a GitHub repository. Then add three secrets under Settings → Secrets and variables → Actions: `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD` and `DAYLIGHT_RECIPIENTS`. The last one holds the recipient lines. Both jobs can also be started by hand from the Actions tab. The weekly job has a "weekly-without-email" option for a test run.
 
 GitHub may start scheduled runs some minutes late. It stops schedules in a repository with no activity for 60 days, but the daily commits count as activity.
+
+## Web page
+
+`python -m daylight.site` writes `site/index.html` (English) and `site/sv/index.html` (Swedish). The page shows the next seven days from today for every city, and the accuracy so far. It is rebuilt every morning by the daily job and published with GitHub Pages. The `site/` folder is not committed.
+
+- **Heatmap:** one row per day and one square per daylight hour. A stronger colour means a higher light score. A bar under the squares marks each day's best window. Hovering over a square shows its score, time and cloud label. "Show as table" gives the same numbers as a table.
+- **Colour:** one amber ramp in five steps, separately chosen for light and dark mode, and checked with a palette validator. Even a score of 0 stays visible against the background, so a daylight hour with no light still looks different from night.
+- **Text:** the best window and the day-by-day lines use the same wording as the email.
+- **Without JavaScript:** the page still works. All cities are shown one after another, and the tables still open. JavaScript adds only the city buttons and the hover tooltips.
 
 ## How the forecast is made
 

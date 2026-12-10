@@ -5,3 +5,4 @@ __pycache__/
 recipients.txt
 .env
 logs/
+site/

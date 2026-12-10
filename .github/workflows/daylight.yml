@@ -4,17 +4,19 @@ name: Daylight forecast
 on:
   schedule:
     - cron: "0 18 * * 0"   # Sunday 18:00 UTC (19:00 Swedish winter time, 20:00 summer time): weekly message
-    - cron: "0 6 * * *"    # every day 06:00 UTC: store forecasts and measurements, update the accuracy report
+    - cron: "0 6 * * *"    # every day 06:00 UTC: store forecasts and measurements, update the report and web page
   workflow_dispatch:
     inputs:
       job:
-        description: "What to run"
+        description: "What to run (verify also rebuilds and publishes the web page)"
         type: choice
         options: [verify, weekly, weekly-without-email]
         default: verify
 
 permissions:
   contents: write   # to commit the output files
+  pages: write      # to publish the web page
+  id-token: write   # required by the Pages deployment
 
 concurrency:
   group: daylight   # never two runs pushing at once
@@ -72,3 +74,22 @@ jobs:
           git add data/verification/ output/accuracy.md
           git diff --cached --quiet || git commit -m "Daylight verification $(date -u +%F)"
           git pull --rebase && git push
+      - name: Build the web page
+        if: always()   # the page shows the forecast even if storing data failed
+        run: python -m daylight.site
+      - uses: actions/upload-pages-artifact@v3
+        if: always()
+        with:
+          path: site/
+
+  # The page is built fresh each day and published straight to GitHub Pages; it is not committed.
+  pages:
+    needs: verify
+    if: always() && needs.verify.result != 'skipped'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
