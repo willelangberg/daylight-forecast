@@ -30,16 +30,16 @@ Build a command-line tool that produces a weekly daylight forecast for one city:
 
 ## Phase 2: scoring and the message
 
-- [ ] Write `score.py`: give every hour between sunrise and sunset a brightness score from 0 to 100, based mainly on forecast solar radiation at ground level. Hours with the sun below the horizon score 0.
-- [ ] Add a weighting that favours hours before 13:00, since morning light matters most. Keep the weight in the config file so it can be changed.
-- [ ] Label each hour with the reason for its score using the cloud layers: clear, thin high cloud, broken cloud, low overcast, or fog.
-- [ ] Find the best window: the highest-scoring continuous block of one to two hours on each day, and the single best window of the week.
-- [ ] Add a confidence level per day (high, medium, low). Fetch the same forecast from at least two weather models and compare them; days where they agree get high confidence. Days more than three days ahead never get high.
-- [ ] Write tests for scoring, windows and confidence using the saved sample data, including an all-overcast week and a week with one clear day.
-- [ ] Write `message.py`: turn the results into a message of at most 120 words containing the city and week number, sunrise and sunset, the best window of the week, one line for each remaining weekday, and one practical suggestion.
-- [ ] Use a fixed template first, with no AI text generation, so the output is predictable and testable.
-- [ ] Add a `--lang` option for Swedish and English.
-- [ ] Write `main.py` so that one command runs fetch, score and message, prints the result and saves it to `output/` with the date in the file name.
+- [x] Write `score.py`: give every hour between sunrise and sunset a brightness score from 0 to 100, based mainly on forecast solar radiation at ground level. Hours with the sun below the horizon score 0.
+- [x] Add a weighting that favours hours before 13:00, since morning light matters most. Keep the weight in the config file so it can be changed.
+- [x] Label each hour with the reason for its score using the cloud layers: clear, thin high cloud, broken cloud, low overcast, or fog.
+- [x] Find the best window: the highest-scoring continuous block of one to two hours on each day, and the single best window of the week.
+- [x] Add a confidence level per day (high, medium, low). Fetch the same forecast from at least two weather models and compare them; days where they agree get high confidence. Days more than three days ahead never get high.
+- [x] Write tests for scoring, windows and confidence using the saved sample data, including an all-overcast week and a week with one clear day.
+- [x] Write `message.py`: turn the results into a message of at most 120 words containing the city and week number, sunrise and sunset, the best window of the week, one line for each remaining weekday, and one practical suggestion.
+- [x] Use a fixed template first, with no AI text generation, so the output is predictable and testable.
+- [x] Add a `--lang` option for Swedish and English.
+- [x] Write `main.py` so that one command runs fetch, score and message, prints the result and saves it to `output/` with the date in the file name.
 
 **Stop for review.** Show the generated message for the coming week in both languages.
 

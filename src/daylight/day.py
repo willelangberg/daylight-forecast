@@ -14,7 +14,7 @@ from datetime import date
 from pathlib import Path
 
 from .config import load_config
-from .fetch import FetchError, fetch_raw, parse
+from .fetch import FetchError, fetch_models, parse
 from .sun import mid_hour_height, sun_day, sun_height
 
 
@@ -31,10 +31,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.sample:
             raw = json.loads(args.sample.read_text(encoding="utf-8"))
-            days = len(raw["hourly"]["time"]) // 24
+            hours = parse(raw, len(raw["hourly"]["time"]) // 24, config.primary_model)
         else:
-            raw, days = fetch_raw(city, config.days), config.days
-        hours = parse(raw, days)
+            _, per_model, _ = fetch_models(city, config.days, config.models)
+            hours = per_model[config.primary_model]
     except FetchError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1
@@ -48,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
     s = sun_day(city, day)
     rise = f"{s.sunrise:%H:%M}" if s.sunrise else "none"
     set_ = f"{s.sunset:%H:%M}" if s.sunset else "none"
-    print(f"{city.name}, {day:%A %Y-%m-%d}. Sunrise {rise}, sunset {set_}, "
+    print(f"{city.name}, {day:%A %Y-%m-%d}, model {config.primary_model}. Sunrise {rise}, sunset {set_}, "
           f"solar noon {s.noon:%H:%M} at {s.noon_height:.1f}°")
     print("Radiation and sunshine are means/sums over the hour ending at the time shown;")
     print("'sun mid' is the sun's height in the middle of that hour.\n")

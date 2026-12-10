@@ -38,6 +38,10 @@ HOURLY_FIELDS = (
     "diffuse_radiation",    # W/m², mean over the preceding hour
     "sunshine_duration",    # s, sum over the preceding hour
 )
+# Fields some models leave empty. ECMWF and ICON return no visibility at all.
+OPTIONAL_FIELDS = (
+    "visibility",           # m, instant
+)
 
 
 class FetchError(Exception):
@@ -57,16 +61,19 @@ class Hour:
     direct_radiation: float
     diffuse_radiation: float
     sunshine_duration: float
+    visibility: float | None = None
 
 
-def build_url(city: City, days: int) -> str:
+def build_url(city: City, days: int, models: tuple[str, ...] = ()) -> str:
     query = {
         "latitude": city.latitude,
         "longitude": city.longitude,
-        "hourly": ",".join(HOURLY_FIELDS),
+        "hourly": ",".join(HOURLY_FIELDS + OPTIONAL_FIELDS),
         "timezone": city.timezone,
         "forecast_days": days,
     }
+    if models:
+        query["models"] = ",".join(models)
     return f"{API_URL}?{urllib.parse.urlencode(query)}"
 
 
@@ -79,12 +86,13 @@ def _http_get(url: str, timeout: float) -> bytes:
 def fetch_raw(
     city: City,
     days: int,
+    models: tuple[str, ...] = (),
     *,
     get: Callable[[str, float], bytes] = _http_get,
     pause: float = RETRY_PAUSE_SECONDS,
 ) -> dict:
     """Return the decoded JSON response, retrying network and server errors."""
-    url = build_url(city, days)
+    url = build_url(city, days, models)
     last_error = "unknown error"
     for attempt in range(1 + RETRIES):
         if attempt:
@@ -114,12 +122,24 @@ def _error_reason(e: urllib.error.HTTPError) -> str:
         return str(e.reason)
 
 
-def parse(raw: dict, days: int) -> list[Hour]:
-    """Turn a response into hourly rows, or raise FetchError if anything is missing."""
+def _key(hourly: dict, field: str, model: str | None) -> str:
+    """Field name in the response. With several models, Open-Meteo appends the model id;
+    with one model, or none, it does not."""
+    if model and f"{field}_{model}" in hourly:
+        return f"{field}_{model}"
+    return field
+
+
+def parse(raw: dict, days: int, model: str | None = None) -> list[Hour]:
+    """Turn a response into hourly rows, or raise FetchError if anything is missing.
+
+    `model` picks one model's fields from a multi-model response.
+    """
     hourly = raw.get("hourly")
     if not isinstance(hourly, dict) or "time" not in hourly:
         raise FetchError("The response has no hourly data.")
-    missing = [f for f in HOURLY_FIELDS if f not in hourly]
+    keys = {f: _key(hourly, f, model) for f in HOURLY_FIELDS + OPTIONAL_FIELDS}
+    missing = [keys[f] for f in HOURLY_FIELDS if keys[f] not in hourly]
     if missing:
         raise FetchError(f"The response is missing hourly fields: {', '.join(missing)}")
 
@@ -128,27 +148,55 @@ def parse(raw: dict, days: int) -> list[Hour]:
     if len(times) != expected:
         raise FetchError(f"Expected {expected} hours, got {len(times)}.")
     for field in HOURLY_FIELDS:
-        values = hourly[field]
+        key = keys[field]
+        values = hourly[key]
         if len(values) != expected:
-            raise FetchError(f"Field {field} has {len(values)} values, expected {expected}.")
+            raise FetchError(f"Field {key} has {len(values)} values, expected {expected}.")
         gaps = [times[i] for i, v in enumerate(values) if v is None]
         if gaps:
             raise FetchError(
-                f"Field {field} has no value for {len(gaps)} hours (first: {gaps[0]})."
+                f"Field {key} has no value for {len(gaps)} hours (first: {gaps[0]})."
             )
+    optional = {}
+    for field in OPTIONAL_FIELDS:
+        values = hourly.get(keys[field])
+        optional[field] = values if values and len(values) == expected else [None] * expected
 
     tz = ZoneInfo(raw.get("timezone", "UTC"))
     return [
         Hour(
             time=datetime.fromisoformat(t).replace(tzinfo=tz),
-            **{f: float(hourly[f][i]) for f in HOURLY_FIELDS},
+            **{f: float(hourly[keys[f]][i]) for f in HOURLY_FIELDS},
+            **{f: None if optional[f][i] is None else float(optional[f][i]) for f in OPTIONAL_FIELDS},
         )
         for i, t in enumerate(times)
     ]
 
 
-def fetch(city: City, days: int) -> list[Hour]:
-    return parse(fetch_raw(city, days), days)
+def parse_models(raw: dict, days: int, models: tuple[str, ...]) -> tuple[dict[str, list[Hour]], list[str]]:
+    """Parse every model in a multi-model response.
+
+    The first model is the primary one: if its data is incomplete, FetchError is raised.
+    Another model with incomplete data is left out, and a warning says so.
+    """
+    result: dict[str, list[Hour]] = {}
+    warnings: list[str] = []
+    for i, model in enumerate(models):
+        try:
+            result[model] = parse(raw, days, model)
+        except FetchError as e:
+            if i == 0:
+                raise FetchError(f"Primary model {model}: {e}") from e
+            warnings.append(f"Left out model {model} for the confidence check: {e}")
+    return result, warnings
+
+
+def fetch_models(city: City, days: int, models: tuple[str, ...]) -> tuple[dict, dict[str, list[Hour]], list[str]]:
+    """Fetch all models in one request. Returns the raw response, the parsed hours per
+    model, and warnings about models that were left out."""
+    raw = fetch_raw(city, days, models)
+    parsed, warnings = parse_models(raw, days, models)
+    return raw, parsed, warnings
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -160,18 +208,21 @@ def main(argv: list[str] | None = None) -> int:
 
     config = load_config()
     try:
-        raw = fetch_raw(config.city, config.days)
-        hours = parse(raw, config.days)
+        raw, per_model, warnings = fetch_models(config.city, config.days, config.models)
     except FetchError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1
+    for w in warnings:
+        print(f"Warning: {w}", file=sys.stderr)
+    hours = per_model[config.primary_model]
 
     if args.save_sample:
-        name = f"{config.city.name.lower()}_{hours[0].time.date().isoformat()}.json"
+        name = f"{config.city.name.lower()}_{hours[0].time.date().isoformat()}_models.json"
         path = PROJECT_ROOT / "data" / "samples" / name
         path.write_text(json.dumps(raw, indent=1), encoding="utf-8")
         print(f"Saved {path}")
-    print(f"{len(hours)} hours for {config.city.name}, {hours[0].time:%Y-%m-%d %H:%M} to {hours[-1].time:%Y-%m-%d %H:%M}")
+    print(f"{len(hours)} hours for {config.city.name}, {hours[0].time:%Y-%m-%d %H:%M} to "
+          f"{hours[-1].time:%Y-%m-%d %H:%M}, models: {', '.join(per_model)}")
     return 0
 
 

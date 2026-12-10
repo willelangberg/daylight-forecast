@@ -8,3 +8,22 @@ timezone = "Europe/Stockholm"
 
 [forecast]
 days = 7
+# Open-Meteo model ids. The first is the primary model: it drives the scores, labels
+# and windows. The others are only compared with it for the confidence level.
+# metno_seamless is MET Nordic, the regional model for Scandinavia, and the only one of
+# these three that provides visibility (needed for the fog label).
+models = ["metno_seamless", "ecmwf_ifs025", "icon_seamless"]
+
+[scoring]
+# Hours that end at or before this local time get their score multiplied by the weight
+# when windows are ranked. The score shown stays unweighted.
+morning_until = "13:00"
+morning_weight = 1.25
+
+[confidence]
+# Mean difference in hourly score (0-100) between the primary model and the most
+# different other model, over the day's daylight hours.
+high_max_difference = 10
+medium_max_difference = 20
+# Days further ahead than this never get high confidence (today is 0).
+high_max_days_ahead = 3
