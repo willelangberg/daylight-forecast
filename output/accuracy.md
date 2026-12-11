@@ -1,6 +1,6 @@
 # Daylight forecast accuracy
 
-Made 2026-12-10. A forecast is a hit when every hour of its best window was among the 3 brightest measured daylight hours of that day. The baseline picks a window of the same length around solar noon, from the clear-sky curve alone.
+Made 2026-12-11. A forecast is a hit when every hour of its best window was among the 3 brightest measured daylight hours of that day. The baseline picks a window of the same length around solar noon, from the clear-sky curve alone.
 
 ## Stockholm
 
